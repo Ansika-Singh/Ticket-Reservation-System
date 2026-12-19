@@ -1,0 +1,6 @@
+{
+  "name": "BookHub",
+  "description": "Dark cinematic ticket reservation platform for movies, concerts, stand-up comedy, and live sports with smart search, interactive 6x10 seat maps, 5-minute seat locks, and Google Pay test checkout.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
