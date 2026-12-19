@@ -1,0 +1,847 @@
+{
+  "info": {
+    "_postman_id": "a7c2e410-8d3b-4f19-9e6a-5b201c9d4e01",
+    "name": "Ticket Reservation System — API QA Suite",
+    "description": "End-to-end and negative API contract test suite for the Ticket Reservation System.\n\nStandardized against `docs/api-contracts.md` and `frontend/src/services/` (`eventService.ts`, `bookingService.ts`, `ticket.models.ts`).\n\nFolders:\n1. 01 - E2E Happy Path: search -> event details -> lock-seat -> confirm -> history -> cancel\n2. 02 - Negative & Security Cases: 400 invalid date, 401 missing/invalid auth token, 409 duplicate seat lock, and 400/402 invalid or declined payment token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{authToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "eventId",
+      "value": "evt-001",
+      "type": "string"
+    },
+    {
+      "key": "seatIdsJson",
+      "value": "[\"A1\",\"A2\"]",
+      "type": "string"
+    },
+    {
+      "key": "conflictSeatIdsJson",
+      "value": "[\"B1\"]",
+      "type": "string"
+    },
+    {
+      "key": "calculatedTotalAmount",
+      "value": "1080",
+      "type": "string"
+    },
+    {
+      "key": "lockExpiresAt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "generatedPaymentToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bookingId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - E2E Happy Path",
+      "description": "Golden-path user journey: Search -> Event Details -> Lock Seats -> Confirm Booking -> Booking History -> Cancel Booking.",
+      "item": [
+        {
+          "name": "1.1 Search Events (GET /v1/search)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON matching SearchResponse schema', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('object');",
+                  "    pm.expect(body.eventIds).to.be.an('array');",
+                  "    pm.expect(body.page).to.be.a('number').and.at.least(0);",
+                  "    pm.expect(body.size).to.be.a('number').and.within(1, 50);",
+                  "    pm.expect(body.totalHits).to.be.a('number').and.at.least(0);",
+                  "    pm.expect(body.totalPages).to.be.a('number').and.at.least(0);",
+                  "",
+                  "    if (body.eventIds.length > 0) {",
+                  "        pm.collectionVariables.set('eventId', String(body.eventIds[0]));",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{searchBaseUrl}}/v1/search?q={{searchQuery}}&location={{searchLocation}}&date={{searchDate}}&page=0&size=10",
+              "host": [
+                "{{searchBaseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{searchQuery}}"
+                },
+                {
+                  "key": "location",
+                  "value": "{{searchLocation}}"
+                },
+                {
+                  "key": "date",
+                  "value": "{{searchDate}}"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Searches indexed events with optional query, city, date (yyyy-MM-dd), and pagination parameters."
+          },
+          "response": []
+        },
+        {
+          "name": "1.2 Get Event Details (GET /events/:id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response matches EventItem schema', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const ev = pm.response.json();",
+                  "    const expectedId = pm.variables.get('eventId');",
+                  "",
+                  "    pm.expect(String(ev.id)).to.eql(String(expectedId));",
+                  "    pm.expect(ev.name).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(ev.description).to.be.a('string');",
+                  "    pm.expect(ev.venue).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(ev.location).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(ev.eventDate).to.match(/^\\d{4}-\\d{2}-\\d{2}$/);",
+                  "    pm.expect(ev.artistId).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(ev.showTime).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(['Movies', 'Concerts', 'Comedy', 'Sports']).to.include(ev.category);",
+                  "    pm.expect(ev.price).to.be.a('number').and.above(0);",
+                  "    pm.expect(ev.posterUrl).to.be.a('string');",
+                  "    pm.expect(ev.seat_ids).to.be.an('array').and.not.be.empty;",
+                  "",
+                  "    const requestedSeats = JSON.parse(pm.variables.get('seatIdsJson') || '[\"A1\",\"A2\"]');",
+                  "    const baseFare = requestedSeats.length * ev.price;",
+                  "    const convenienceFee = Math.round(baseFare * 0.08);",
+                  "    pm.collectionVariables.set('calculatedTotalAmount', String(baseFare + convenienceFee));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{eventBaseUrl}}/events/{{eventId}}",
+              "host": [
+                "{{eventBaseUrl}}"
+              ],
+              "path": [
+                "events",
+                "{{eventId}}"
+              ]
+            },
+            "description": "Hydrates full EventItem metadata and seat inventory for the eventId selected from search, and computes totalAmount (base fare + 8% convenience fee)."
+          },
+          "response": []
+        },
+        {
+          "name": "1.3 Lock Seats (POST /bookings/lock-seat)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response matches LockSeatResponse with 300s TTL', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const body = pm.response.json();",
+                  "    const expectedSeats = JSON.parse(pm.variables.get('seatIdsJson') || '[\"A1\",\"A2\"]');",
+                  "",
+                  "    pm.expect(String(body.eventId)).to.eql(String(pm.variables.get('eventId')));",
+                  "    pm.expect(body.userId).to.eql(pm.variables.get('userId'));",
+                  "    pm.expect(body.seatIds).to.eql(expectedSeats);",
+                  "    pm.expect(body.ttlSeconds).to.eql(300);",
+                  "    pm.expect(body.expiresAt).to.be.a('number').and.above(Date.now());",
+                  "",
+                  "    pm.collectionVariables.set('lockExpiresAt', String(body.expiresAt));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"seatIds\": {{seatIdsJson}},\n  \"userId\": \"{{userId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/lock-seat",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "lock-seat"
+              ]
+            },
+            "description": "Acquires a 300-second (5-minute) atomic Redis seat lock for the requested seats."
+          },
+          "response": []
+        },
+        {
+          "name": "1.4 Confirm Booking (POST /bookings/confirm)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const configuredToken = (pm.environment.get('paymentToken') || '').trim();",
+                  "if (configuredToken && configuredToken !== 'gpay_test_tok_auto') {",
+                  "    pm.collectionVariables.set('generatedPaymentToken', configuredToken);",
+                  "} else {",
+                  "    const token = `gpay_test_tok_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;",
+                  "    pm.collectionVariables.set('generatedPaymentToken', token);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response matches CONFIRMED BookingRecord schema', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const booking = pm.response.json();",
+                  "    const expectedSeats = JSON.parse(pm.variables.get('seatIdsJson') || '[\"A1\",\"A2\"]');",
+                  "    const expectedTotal = Number(pm.variables.get('calculatedTotalAmount'));",
+                  "",
+                  "    pm.expect(booking.bookingId).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(String(booking.eventId)).to.eql(String(pm.variables.get('eventId')));",
+                  "    pm.expect(booking.eventName).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(booking.venue).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(booking.location).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(booking.eventDate).to.match(/^\\d{4}-\\d{2}-\\d{2}$/);",
+                  "    pm.expect(booking.showTime).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(booking.seatIds).to.eql(expectedSeats);",
+                  "    pm.expect(booking.totalAmount).to.eql(expectedTotal);",
+                  "    pm.expect(booking.status).to.eql('CONFIRMED');",
+                  "    pm.expect(Date.parse(booking.bookedAt)).to.not.be.NaN;",
+                  "",
+                  "    pm.collectionVariables.set('bookingId', booking.bookingId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"seatIds\": {{seatIdsJson}},\n  \"userId\": \"{{userId}}\",\n  \"paymentToken\": \"{{generatedPaymentToken}}\",\n  \"totalAmount\": {{calculatedTotalAmount}}\n}"
+            },
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/confirm",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "confirm"
+              ]
+            },
+            "description": "Commits the locked seats using a Google Pay TEST mode token and captures the returned `bookingId`."
+          },
+          "response": []
+        },
+        {
+          "name": "1.5 Get Booking History (GET /bookings/history)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Booking history array contains newly confirmed bookingId', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const list = pm.response.json();",
+                  "    const createdBookingId = pm.collectionVariables.get('bookingId');",
+                  "    const expectedSeats = JSON.parse(pm.variables.get('seatIdsJson') || '[\"A1\",\"A2\"]');",
+                  "",
+                  "    pm.expect(list).to.be.an('array');",
+                  "    const match = list.find((b) => b.bookingId === createdBookingId);",
+                  "    pm.expect(match, `Expected bookingId ${createdBookingId} in history`).to.be.an('object');",
+                  "    pm.expect(match.status).to.eql('CONFIRMED');",
+                  "    pm.expect(String(match.eventId)).to.eql(String(pm.variables.get('eventId')));",
+                  "    pm.expect(match.seatIds).to.eql(expectedSeats);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/history?userId={{userId}}",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}"
+                }
+              ]
+            },
+            "description": "Fetches booking history for `userId` and verifies the confirmed booking from step 1.4 appears."
+          },
+          "response": []
+        },
+        {
+          "name": "1.6 Cancel Booking (POST /bookings/cancel)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Booking status transitions to CANCELLED', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.bookingId).to.eql(pm.collectionVariables.get('bookingId'));",
+                  "    pm.expect(body.status).to.eql('CANCELLED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookingId\": \"{{bookingId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/cancel",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "cancel"
+              ]
+            },
+            "description": "Cancels the confirmed booking and releases its seats back to available inventory."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 - Negative & Security Cases",
+      "description": "Validation, authentication (401), seat lock contention (409), and payment failure (400/402) contract assertions.",
+      "item": [
+        {
+          "name": "2.1 Search — Invalid Date Format (400 Bad Request)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400 Bad Request', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('Response matches ApiErrorShape', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const err = pm.response.json();",
+                  "    pm.expect(err.status).to.eql(400);",
+                  "    pm.expect(err.error).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(err.message).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(err.timestamp).to.be.a('string').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{searchBaseUrl}}/v1/search?date=19-12-2026&page=0&size=10",
+              "host": [
+                "{{searchBaseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "19-12-2026"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "Verifies strict yyyy-MM-dd date validation returns 400 with ApiErrorShape."
+          },
+          "response": []
+        },
+        {
+          "name": "2.2 Booking History — Missing Auth Token (401 Unauthorized)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401 Unauthorized when Authorization header is omitted', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/history?userId={{userId}}",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}"
+                }
+              ]
+            },
+            "description": "Calls an authenticated booking route with no Authorization header and expects 401 Unauthorized."
+          },
+          "response": []
+        },
+        {
+          "name": "2.3 Lock Seat — Invalid Auth Token (401 Unauthorized)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 401 Unauthorized for invalid Bearer token', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "invalid-bearer-token-qa-test",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"seatIds\": {{conflictSeatIdsJson}},\n  \"userId\": \"{{userId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/lock-seat",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "lock-seat"
+              ]
+            },
+            "description": "Sends a malformed/unverified Bearer token to POST /bookings/lock-seat and expects 401 Unauthorized."
+          },
+          "response": []
+        },
+        {
+          "name": "2.4 Setup — Lock Seat as User 1 for Conflict & Payment Tests (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 OK (initial lock acquired)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('LockSeatResponse holds contested seat for User 1', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const body = pm.response.json();",
+                  "    const conflictSeats = JSON.parse(pm.variables.get('conflictSeatIdsJson') || '[\"B1\"]');",
+                  "    pm.expect(body.seatIds).to.eql(conflictSeats);",
+                  "    pm.expect(body.ttlSeconds).to.eql(300);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"seatIds\": {{conflictSeatIdsJson}},\n  \"userId\": \"{{userId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/lock-seat",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "lock-seat"
+              ]
+            },
+            "description": "Acquires a seat lock for `userId` on `conflictSeatIdsJson` so requests 2.5–2.7 execute deterministically against an active lock."
+          },
+          "response": []
+        },
+        {
+          "name": "2.5 Lock Same Seat as User 2 (409 Conflict)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 409 Conflict when seat is already locked', function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "",
+                  "pm.test('Response matches LockSeatConflictError with unavailableSeats', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const err = pm.response.json();",
+                  "    const conflictSeats = JSON.parse(pm.variables.get('conflictSeatIdsJson') || '[\"B1\"]');",
+                  "",
+                  "    pm.expect(err.status).to.eql(409);",
+                  "    pm.expect(err.message).to.be.a('string').and.not.be.empty;",
+                  "    pm.expect(err.unavailableSeats).to.be.an('array').and.include.members(conflictSeats);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"seatIds\": {{conflictSeatIdsJson}},\n  \"userId\": \"{{secondaryUserId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/lock-seat",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "lock-seat"
+              ]
+            },
+            "description": "Attempts to lock the exact seat already held by User 1 using `secondaryUserId` and asserts 409 Conflict with `unavailableSeats`."
+          },
+          "response": []
+        },
+        {
+          "name": "2.6 Confirm Booking — Missing Payment Token (400 or 402)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400 Bad Request or 402 Payment Required', function () {",
+                  "    pm.expect([400, 402]).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "pm.test('Error response rejects booking without creating bookingId', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.bookingId).to.be.undefined;",
+                  "    pm.expect(body.message || body.error).to.be.a('string').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"seatIds\": {{conflictSeatIdsJson}},\n  \"userId\": \"{{userId}}\",\n  \"paymentToken\": \"\",\n  \"totalAmount\": {{calculatedTotalAmount}}\n}"
+            },
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/confirm",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "confirm"
+              ]
+            },
+            "description": "Submits POST /bookings/confirm with an empty paymentToken and asserts 400 or 402 rejection without issuing a bookingId."
+          },
+          "response": []
+        },
+        {
+          "name": "2.7 Confirm Booking — Declined Payment Token (400 or 402)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400 Bad Request or 402 Payment Required', function () {",
+                  "    pm.expect([400, 402]).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "pm.test('Declined payment token does not confirm booking', function () {",
+                  "    pm.response.to.be.json;",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.bookingId).to.be.undefined;",
+                  "    pm.expect(body.message || body.error).to.be.a('string').and.not.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventId\": \"{{eventId}}\",\n  \"seatIds\": {{conflictSeatIdsJson}},\n  \"userId\": \"{{userId}}\",\n  \"paymentToken\": \"ERR_DECLINED_TEST\",\n  \"totalAmount\": {{calculatedTotalAmount}}\n}"
+            },
+            "url": {
+              "raw": "{{bookingBaseUrl}}/bookings/confirm",
+              "host": [
+                "{{bookingBaseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "confirm"
+              ]
+            },
+            "description": "Submits POST /bookings/confirm with a simulated declined Google Pay TEST token (`ERR_DECLINED_TEST`) and asserts 400 or 402 rejection."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
