@@ -34,32 +34,72 @@ flowchart LR
 
 ```text
 .
-├── event-service/          Spring Boot app, writes events to Cassandra
-├── search-service/         Spring Boot app, searches events in Elasticsearch
+├── event-service/          Spring Boot app, writes events to Cassandra (has a Dockerfile)
+├── search-service/         Spring Boot app, searches events in Elasticsearch (has a Dockerfile)
 ├── debezium/               Debezium connector configuration
 ├── logstash/pipeline/      Logstash pipeline (cdc.conf)
-├── docker-compose.yml      Cassandra, Kafka, Debezium, Elasticsearch, Logstash, Kibana
+├── docker-compose.yml      Runs the whole stack: both services plus Cassandra, Kafka, Debezium, Elasticsearch, Logstash, Kibana
+├── docker-compose.build.yml Optional override that builds the service images from source
+├── .github/workflows/      Workflow that publishes the service images
 └── README.md
 ```
 
-## Prerequisites
+## Docker images
 
-- Docker Desktop (running)
-- JDK 21
-- About 8 GB of free RAM
+| Service | Image |
+|---|---|
+| event-service | `ghcr.io/acharnikhil72-commits/ticket-event-service:latest` |
+| search-service | `ghcr.io/acharnikhil72-commits/ticket-search-service:latest` |
 
-Each service ships with the Maven wrapper, so a separate Maven install is not needed.
+The images are built for `linux/amd64` and `linux/arm64`. Each image contains only its Spring Boot app and still needs Cassandra (`event-service`) or Elasticsearch (`search-service`), which the compose file starts.
 
-## How to run
+## Run everything with Docker (recommended)
 
-### 1. Start the infrastructure
+Needs only Docker Desktop and about 8 GB RAM; no JDK or Maven is required.
 
 ```bash
+git clone https://github.com/acharnikhil72-commits/Ticket-Reservation-System.git
+cd Ticket-Reservation-System
+docker compose pull
 docker compose up -d
 docker compose ps
 ```
 
 The first run downloads several large images and the Debezium connector JAR. `cassandra-init` creates the keyspace and the `events` table (with `cdc = true`), and `es-init` creates the Elasticsearch index template. Wait until the long-running containers are up.
+
+- Event service: http://localhost:8080/eventService
+- Search service: http://localhost:8081/v1/search
+- Kibana: http://localhost:5601
+
+Stop the stack with `docker compose down` (add `-v` to delete data).
+
+To run one service alone:
+```bash
+docker run -p 8081:8081 -e SPRING_ELASTICSEARCH_URIS=http://host.docker.internal:9200 ghcr.io/acharnikhil72-commits/ticket-search-service:latest
+```
+
+### Build the images from source
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+### Publishing the images (maintainers)
+
+The workflow runs on pushes to `main`, on `v*` tags, and manually (Actions > Publish Docker images > Run workflow). After the first run, set each package to Public under GitHub profile > Packages > Package settings > Change visibility. Images are published under the repository owner's name, so update the image names in `docker-compose.yml` if the owner changes.
+
+## Run the services locally (for development)
+
+Needs Docker Desktop, JDK 21, and about 8 GB RAM. Each service ships with the Maven wrapper, so a separate Maven install is not needed.
+
+### 1. Start only the infrastructure
+
+This leaves ports 8080 and 8081 free for locally running the services.
+
+```bash
+docker compose up -d cassandra cassandra-init kafka debezium-cassandra elasticsearch es-init logstash kibana
+docker compose ps
+```
 
 ### 2. Start the services
 
@@ -162,6 +202,9 @@ If you add a field to the `Event` model, add it to the Cassandra table and to th
 | `location` or `eventDate` missing in Elasticsearch | Confirm both are in the `prune` whitelist in `cdc.conf` and Logstash was restarted |
 | Browser blocks a frontend request | The frontend must run on `http://localhost:3000`, or update `CorsConfig` |
 | Cassandra rejects writes | The CDC directory may be full. Make sure Debezium is consuming it |
+| `docker compose pull` says the service image is not found or denied | The image is not published yet or its package is still private; build from source with `docker-compose.build.yml` |
+| A service container keeps restarting | Check `docker compose logs event-service` or `docker compose logs search-service` |
+| Port 8080 or 8081 is already in use | A service is running both locally and in Docker; stop one |
 
 ## Service READMEs
 
