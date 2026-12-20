@@ -40,7 +40,13 @@ services:
       - -e
       - >-
         CREATE KEYSPACE IF NOT EXISTS cql_pratice WITH replication = {'class':'SimpleStrategy','replication_factor':1};
-        CREATE TABLE IF NOT EXISTS cql_pratice.events (id uuid PRIMARY KEY, venue text, artistid text, name text, description text, seats list<text>, location text, eventdate text) WITH cdc = true;
+        CREATE TABLE IF NOT EXISTS cql_pratice.events (id uuid PRIMARY KEY, venue text, artistid text, name text, description text, seats list<text>, location text, eventdate text, showtime text, category text, price int, posterurl text, formattag text, postertheme text) WITH cdc = true;
+        ALTER TABLE cql_pratice.events ADD IF NOT EXISTS showtime text;
+        ALTER TABLE cql_pratice.events ADD IF NOT EXISTS category text;
+        ALTER TABLE cql_pratice.events ADD IF NOT EXISTS price int;
+        ALTER TABLE cql_pratice.events ADD IF NOT EXISTS posterurl text;
+        ALTER TABLE cql_pratice.events ADD IF NOT EXISTS formattag text;
+        ALTER TABLE cql_pratice.events ADD IF NOT EXISTS postertheme text;
 
   kafka:
     image: apache/kafka:4.1.2

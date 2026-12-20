@@ -124,7 +124,18 @@ cd search-service && ./mvnw spring-boot:run
 | `artistId` | text | Performer or organizer reference |
 | `seat_ids` | list of text | Seats still available. This is the JSON name, as in the [API contracts](api-contracts.md). `seats` is still accepted on input, and the Cassandra column and the Elasticsearch field are still called `seats` |
 
-`updateEvent` updates every field above except `id`.
+Display fields from the [API contracts](api-contracts.md) (`EventItem`). They are optional on input, and are left out of the JSON when not set, so the frontend can use its own defaults:
+
+| Field | Type | Notes |
+|---|---|---|
+| `showTime` | text | For example `07:30 PM` |
+| `category` | text | `Movies`, `Concerts`, `Comedy` or `Sports` |
+| `price` | integer | Unit ticket price in INR |
+| `posterUrl` | text | Poster image URL |
+| `formatTag` | text | Optional badge, for example `IMAX 3D` |
+| `posterTheme` | text | Optional UI theme: `crimson`, `amber`, `slate` or `emerald` |
+
+These are stored in Cassandra but are not copied to Elasticsearch, because search does not use them (the frontend applies `category` itself after loading each event). `updateEvent` updates every field above except `id`.
 
 ## API
 
@@ -139,6 +150,14 @@ cd search-service && ./mvnw spring-boot:run
 | DELETE | `/events/{id}` | Delete an event |
 
 Every `/events` route is also available under the original `/eventService` prefix, for example `GET /eventService/{id}`. Event IDs are UUIDs.
+
+Errors use the standard body from the API contracts, `{ "timestamp", "status", "error", "message" }`:
+
+| Status | When |
+|---|---|
+| `404` | The event ID does not exist (`GET`, `PUT`, `DELETE`, reserve) |
+| `400` | The ID is not a valid UUID, or the request body is not valid JSON |
+| `409` | A seat being reserved is already taken, for example `Seats already taken: A1, A2` |
 
 | PUT | `/eventServiceFeignClient/{id}?requestedSeats=A1&requestedSeats=A2` | Reserve seats |
 | POST, GET, PUT, DELETE | `/movieService` | Movie CRUD |
@@ -162,7 +181,7 @@ Both services allow cross-origin requests from `http://localhost:3000` (methods 
 ```bash
 curl -X POST http://localhost:8080/events \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Music Night","description":"Live set","venue":"Phoenix Arena","location":"Bengaluru","eventDate":"2027-01-15","artistId":"a1","seat_ids":["A1","A2"]}'
+  -d '{"name":"Music Night","description":"Live set","venue":"Phoenix Arena","location":"Bengaluru","eventDate":"2027-01-15","artistId":"a1","showTime":"07:30 PM","category":"Concerts","price":500,"posterUrl":"https://example.com/music-night.jpg","seat_ids":["A1","A2"]}'
 ```
 
 2. Check that the change reached Kafka:
@@ -193,7 +212,7 @@ curl "http://localhost:8081/v1/search?q=music&location=bengaluru"
 - renames Cassandra's lowercase columns `artistid` and `eventdate` to `artistId` and `eventDate`,
 - keeps only whitelisted fields (`id`, `name`, `description`, `venue`, `artistId`, `seats`, `location`, `eventDate`) before sending to Elasticsearch.
 
-If you add a field to the `Event` model, add it to the Cassandra table and to the `prune` whitelist in `cdc.conf`, or it will be dropped before indexing. Restart Logstash after any change: `docker compose restart logstash`.
+If you add a field to the `Event` model, add it to the Cassandra table (the `CREATE TABLE` and an `ALTER TABLE ... ADD IF NOT EXISTS` line in `cassandra-init`, so existing databases get it too). If the field must be searchable, also add it to the `prune` whitelist in `cdc.conf` and to the index template in `es-init`; otherwise it is dropped before indexing, which is intended for display-only fields such as `showTime` and `price`. Restart Logstash after any change: `docker compose restart logstash`.
 
 ## Troubleshooting
 
@@ -206,6 +225,7 @@ If you add a field to the `Event` model, add it to the Cassandra table and to th
 | `location` or `eventDate` missing in Elasticsearch | Confirm both are in the `prune` whitelist in `cdc.conf` and Logstash was restarted |
 | Browser blocks a frontend request | The frontend must run on `http://localhost:3000`, or update `CorsConfig` |
 | Cassandra rejects writes | The CDC directory may be full. Make sure Debezium is consuming it |
+| Event service fails with an undefined column such as `showtime` | The table was created before these columns existed. Run `docker compose up -d` so `cassandra-init` adds them, then restart `event-service`. If events stop reaching Elasticsearch after that, run `docker compose restart debezium-cassandra` |
 | `docker compose pull` says the service image is not found or denied | The image is not published yet or its package is still private; build from source with `docker-compose.build.yml` |
 | A service container keeps restarting | Check `docker compose logs event-service` or `docker compose logs search-service` |
 | Port 8080 or 8081 is already in use | A service is running both locally and in Docker; stop one |

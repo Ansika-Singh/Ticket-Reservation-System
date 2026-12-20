@@ -1,11 +1,14 @@
 package com.BooKTheShow.FiguringOut.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
 import com.BooKTheShow.FiguringOut.DTO.ReservationResponse;
+import com.BooKTheShow.FiguringOut.Exceptions.EventNotFoundException;
+import com.BooKTheShow.FiguringOut.Exceptions.SeatsUnavailableException;
 import com.BooKTheShow.FiguringOut.Repository.BookingRepo;
 import com.BooKTheShow.FiguringOut.Repository.Event;
 
@@ -36,7 +39,7 @@ public class EventService {
     public Event getEventById(UUID id) {
 
         return repository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Event not found"));
+                .orElseThrow(() -> new EventNotFoundException(id));
     }
 
     // Update Event
@@ -51,6 +54,12 @@ public class EventService {
         existingEvent.setSeats(updatedEvent.getSeats());
         existingEvent.setLocation(updatedEvent.getLocation());
         existingEvent.setEventDate(updatedEvent.getEventDate());
+        existingEvent.setShowTime(updatedEvent.getShowTime());
+        existingEvent.setCategory(updatedEvent.getCategory());
+        existingEvent.setPrice(updatedEvent.getPrice());
+        existingEvent.setPosterUrl(updatedEvent.getPosterUrl());
+        existingEvent.setFormatTag(updatedEvent.getFormatTag());
+        existingEvent.setPosterTheme(updatedEvent.getPosterTheme());
 
         return repository.save(existingEvent);
     }
@@ -59,7 +68,7 @@ public class EventService {
     public void deleteEvent(UUID id) {
 
         if (!repository.existsById(id)) {
-            throw new RuntimeException("Event not found");
+            throw new EventNotFoundException(id);
         }
 
         repository.deleteById(id);
@@ -69,10 +78,16 @@ public class EventService {
 
         Event event = getEventById(id);
 
-        List<String> availableSeats = event.getSeats();
+        List<String> availableSeats = event.getSeats() == null
+                ? new ArrayList<>()
+                : new ArrayList<>(event.getSeats());
 
-        if (!availableSeats.containsAll(requestedSeats)) {
-            throw new RuntimeException("Some seats are not available");
+        List<String> unavailableSeats = requestedSeats.stream()
+                .filter(seat -> !availableSeats.contains(seat))
+                .toList();
+
+        if (!unavailableSeats.isEmpty()) {
+            throw new SeatsUnavailableException(unavailableSeats);
         }
 
         availableSeats.removeAll(requestedSeats);
