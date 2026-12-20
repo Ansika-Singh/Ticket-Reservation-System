@@ -3,11 +3,19 @@ name: Publish Docker images
 # Builds the event-service and search-service images and publishes them to
 # GitHub Container Registry (ghcr.io) so anyone can pull them by name.
 #
-# Runs on pushes to main, on version tags (v1.0.0), and manually from the
+# Runs on pushes to main that change the two services (so frontend and docs
+# pushes do not trigger it), on version tags (v1.0.0), and manually from the
 # Actions tab ("Run workflow", pick any branch).
+# Images are published under the repository owner, for this repo:
+#   ghcr.io/ansika-singh/ticket-event-service
+#   ghcr.io/ansika-singh/ticket-search-service
 on:
   push:
     branches: [main]
+    paths:
+      - "event-service/**"
+      - "search-service/**"
+      - ".github/workflows/docker-publish.yml"
     tags: ["v*"]
   workflow_dispatch:
 
