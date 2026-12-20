@@ -6,6 +6,9 @@ import java.util.UUID;
 import org.springframework.data.cassandra.core.mapping.Table;
 import org.springframework.data.cassandra.core.mapping.PrimaryKey;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
@@ -27,6 +30,10 @@ public class Event {
 
     private String description;
 
+    // JSON name is "seat_ids" (API contract); "seats" is still accepted on input.
+    // The Cassandra column and the Elasticsearch field stay "seats".
+    @JsonProperty("seat_ids")
+    @JsonAlias("seats")
     private List<String> seats;
     private String location;
 

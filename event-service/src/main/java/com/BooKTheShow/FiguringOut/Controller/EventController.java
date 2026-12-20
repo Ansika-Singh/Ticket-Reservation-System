@@ -16,8 +16,10 @@ import com.BooKTheShow.FiguringOut.Repository.Event;
 import com.BooKTheShow.FiguringOut.Service.EventService;
 
 
+// "/events" is the route in the API contract (GET /events/:id); "/eventService"
+// is the original prefix and is kept so existing callers keep working.
 @RestController
-@RequestMapping("/eventService")
+@RequestMapping({"/events", "/eventService"})
 public class EventController {
 
     private final EventService service;
