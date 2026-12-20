@@ -202,7 +202,7 @@ services:
       - "5601:5601"
 
   event-service:
-    image: ghcr.io/ansika-singh/ticket-event-service:${IMAGE_TAG:-latest}
+    image: ghcr.io/acharnikhil72-commits/ticket-event-service:latest
     container_name: event-service
     depends_on:
       cassandra:
@@ -218,7 +218,7 @@ services:
     restart: unless-stopped
 
   search-service:
-    image: ghcr.io/ansika-singh/ticket-search-service:${IMAGE_TAG:-latest}
+    image: ghcr.io/acharnikhil72-commits/ticket-search-service:latest
     container_name: search-service
     depends_on:
       elasticsearch:
