@@ -49,6 +49,8 @@ public class EventService {
         existingEvent.setName(updatedEvent.getName());
         existingEvent.setDescription(updatedEvent.getDescription());
         existingEvent.setSeats(updatedEvent.getSeats());
+        existingEvent.setLocation(updatedEvent.getLocation());
+        existingEvent.setEventDate(updatedEvent.getEventDate());
 
         return repository.save(existingEvent);
     }
