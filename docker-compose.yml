@@ -114,6 +114,7 @@ services:
       - cassandra_data:/var/lib/cassandra
       - ./debezium/connector.properties:/config/connector.properties:ro
       - ./debezium/application.conf:/config/application.conf:ro
+      - debezium_data:/debezium
     working_dir: /debezium
     command:
       - bash
