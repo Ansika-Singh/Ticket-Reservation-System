@@ -1,0 +1,72 @@
+# Cloud Build CI/CD pipeline for Ticket Reservation System (Lead: Gateway, Auth & DevOps)
+# Builds the Gateway container image, pushes to Artifact Registry, and deploys to Cloud Run.
+#
+# Manual trigger example:
+#   gcloud builds submit --config cloudbuild.yaml \
+#     --substitutions=_REGION=asia-south1,_AR_REPO=ticket-repo,_FIREBASE_PROJECT_ID=my-gcp-project
+
+substitutions:
+  _REGION: asia-south1
+  _AR_REPO: ticket-reservation
+  _GATEWAY_SERVICE: ticket-gateway
+  _FIREBASE_PROJECT_ID: ""
+  _SEARCH_SERVICE_URL: http://localhost:8081
+  _EVENT_SERVICE_URL: http://localhost:8080
+  _BOOKING_SERVICE_URL: http://localhost:3001
+  _CORS_ORIGINS: http://localhost:3000
+
+steps:
+  # 1. Install dependencies, typecheck, and run automated unit tests for gateway/
+  - id: "test-gateway"
+    name: "node:22-alpine"
+    dir: "gateway"
+    entrypoint: "sh"
+    args:
+      - "-c"
+      - |
+        npm ci
+        npm run lint
+        npm test
+
+  # 2. Build the Cloud Run container image for gateway/
+  - id: "build-gateway-image"
+    name: "gcr.io/cloud-builders/docker"
+    waitFor: ["test-gateway"]
+    args:
+      - "build"
+      - "-t"
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_GATEWAY_SERVICE}:$SHORT_SHA"
+      - "-t"
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_GATEWAY_SERVICE}:latest"
+      - "./gateway"
+
+  # 3. Push image to Google Artifact Registry
+  - id: "push-gateway-image"
+    name: "gcr.io/cloud-builders/docker"
+    waitFor: ["build-gateway-image"]
+    args:
+      - "push"
+      - "--all-tags"
+      - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_GATEWAY_SERVICE}"
+
+  # 4. Deploy to Cloud Run
+  - id: "deploy-gateway-cloud-run"
+    name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    waitFor: ["push-gateway-image"]
+    entrypoint: "gcloud"
+    args:
+      - "run"
+      - "deploy"
+      - "${_GATEWAY_SERVICE}"
+      - "--image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_GATEWAY_SERVICE}:$SHORT_SHA"
+      - "--region=${_REGION}"
+      - "--platform=managed"
+      - "--allow-unauthenticated"
+      - "--set-env-vars=NODE_ENV=production,ALLOW_DEMO_TOKENS=false,FIREBASE_PROJECT_ID=${_FIREBASE_PROJECT_ID},SEARCH_SERVICE_URL=${_SEARCH_SERVICE_URL},EVENT_SERVICE_URL=${_EVENT_SERVICE_URL},BOOKING_SERVICE_URL=${_BOOKING_SERVICE_URL},CORS_ORIGINS=${_CORS_ORIGINS}"
+
+images:
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_GATEWAY_SERVICE}:$SHORT_SHA"
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_GATEWAY_SERVICE}:latest"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
