@@ -113,7 +113,7 @@ services:
     volumes:
       - cassandra_data:/var/lib/cassandra
       - ./debezium/connector.properties:/config/connector.properties:ro
-      - debezium_data:/debezium
+      - ./debezium/application.conf:/config/application.conf:ro
     working_dir: /debezium
     command:
       - bash
